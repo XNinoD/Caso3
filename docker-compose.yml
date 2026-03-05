@@ -1,0 +1,68 @@
+version: '3.8'
+
+services:
+  # Servicio de Base de Datos PostgreSQL
+  db:
+    build:
+      context: ./db
+    container_name: postgres_db
+    image: custom_postgres_16
+    environment:
+      POSTGRES_USER: exam_user
+      POSTGRES_PASSWORD: exam_password
+      POSTGRES_DB: exam_db
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks:
+      - exam_network
+    restart: unless-stopped
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U exam_user -d exam_db" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Servicio de Backup (Ejecuta pg_dump cada 2 horas)
+  backup:
+    build:
+      context: ./maintenance
+    container_name: pg_backup
+    image: custom_pg_maintenance
+    command: [ "backup" ]
+    environment:
+      PGHOST: db
+      PGUSER: exam_user
+      PGPASSWORD: exam_password
+      PGDATABASE: exam_db
+    volumes:
+      - pgbackups:/backups
+    networks:
+      - exam_network
+    restart: always
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # Servicio de Limpieza (Ejecuta clean.sh cada 4 horas)
+  clean:
+    build:
+      context: ./maintenance
+    container_name: pg_clean
+    image: custom_pg_maintenance
+    command: [ "clean" ]
+    volumes:
+      - pgbackups:/backups
+    networks:
+      - exam_network
+    restart: always
+    depends_on:
+      db:
+        condition: service_healthy
+
+networks:
+  exam_network:
+    driver: bridge
+
+volumes:
+  pgdata:
+  pgbackups:
